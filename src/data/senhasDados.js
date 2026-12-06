@@ -127,6 +127,75 @@ function buscarSenhaPorId(id) {
      WHERE s.id = ?`;
   return db.prepare(sql).get(id);
 }
+/**
+ * Busca os campos de uma senha necessários para aplicar as regras
+ * (dono, atendente, status atual), junto com o código para as mensagens.
+ *
+ * @param {number} id - Id da senha.
+ * @returns {{id: number, codigo: string, cliente_id: number, atendente_id: number|null, status: string} | undefined}
+ */
+function buscarSenhaParaRegra(id) {
+  const sql = `
+    SELECT s.id,
+           t.prefixo || printf('%03d', s.numero) AS codigo,
+           s.cliente_id,
+           s.atendente_id,
+           s.status
+      FROM senhas s
+      JOIN tipos_atendimento t ON t.id = s.tipo_id
+     WHERE s.id = ?`;
+  return db.prepare(sql).get(id);
+}
+
+/**
+ * Chama a próxima senha do tipo: a "aguardando" mais antiga de hoje (ordem FIFO).
+ * Escolhe e atualiza em um único comando, então dois atendentes chamando
+ * ao mesmo tempo nunca recebem a mesma senha.
+ *
+ * @param {number} tipoId - Id do tipo de atendimento.
+ * @param {number} atendenteId - Id do atendente que está chamando.
+ * @returns {number | undefined} Id da senha chamada, ou undefined se não há ninguém aguardando.
+ */
+function chamarProximaDoTipo(tipoId, atendenteId) {
+  const sql = `
+    UPDATE senhas
+       SET status = 'chamada',
+           atendente_id = ?,
+           chamada_em = datetime('now', 'localtime')
+     WHERE id = (SELECT id
+                   FROM senhas
+                  WHERE status = 'aguardando'
+                    AND tipo_id = ?
+                    AND data_emissao = date('now', 'localtime')
+                  ORDER BY criada_em, id
+                  LIMIT 1)
+    RETURNING id`;
+  const linha = db.prepare(sql).get(atendenteId, tipoId);
+  return linha ? linha.id : undefined;
+}
+
+/**
+ * Muda o status de uma senha SOMENTE se ela ainda estiver no status esperado.
+ * Essa condição evita sobrescrever uma mudança feita por outra requisição
+ * no intervalo entre a leitura e a escrita.
+ *
+ * @param {number} id - Id da senha.
+ * @param {string} statusEsperado - Status que a senha deve ter agora.
+ * @param {string} novoStatus - Status para o qual ela passa.
+ * @returns {boolean} true se a mudança foi feita; false se o status já era outro.
+ */
+function atualizarStatus(id, statusEsperado, novoStatus) {
+  const sql = `
+    UPDATE senhas
+       SET status = ?,
+           finalizada_em = CASE WHEN ? = 'finalizada'
+                                THEN datetime('now', 'localtime')
+                                ELSE finalizada_em END
+     WHERE id = ? AND status = ?`;
+  const resultado = db.prepare(sql).run(novoStatus, novoStatus, id, statusEsperado);
+  return resultado.changes === 1;
+}
+
 module.exports = {
   listarFilaEspera,
   contarPorTipoEStatus,
@@ -135,4 +204,7 @@ module.exports = {
   buscarSenhaAtivaDoCliente,
   inserirSenhaDoDia,
   buscarSenhaPorId,
+  buscarSenhaParaRegra,
+  chamarProximaDoTipo,
+  atualizarStatus,
 };
