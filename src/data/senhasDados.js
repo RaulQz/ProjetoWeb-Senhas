@@ -49,4 +49,90 @@ function contarPorTipoEStatus() {
   return db.prepare(sql).all();
 }
 
-module.exports = { listarFilaEspera, contarPorTipoEStatus };
+/**
+ * Lista todos os tipos de atendimento (para o cliente escolher na retirada).
+ *
+ * @returns {Array<{id: number, nome: string, prefixo: string}>}
+ */
+function listarTipos() {
+  return db.prepare('SELECT id, nome, prefixo FROM tipos_atendimento ORDER BY id').all();
+}
+
+/**
+ * Busca um tipo de atendimento pelo id.
+ *
+ * @param {number} tipoId - Id do tipo.
+ * @returns {{id: number, nome: string, prefixo: string} | undefined} O tipo, ou undefined se não existir.
+ */
+function buscarTipoPorId(tipoId) {
+  return db.prepare('SELECT id, nome, prefixo FROM tipos_atendimento WHERE id = ?').get(tipoId);
+}
+
+/**
+ * Busca a senha ativa do cliente (aguardando, chamada ou em atendimento).
+ * Por causa do índice único parcial do banco, existe no máximo uma.
+ *
+ * @param {number} clienteId - Id do cliente.
+ * @returns {{id: number, codigo: string, status: string} | undefined} A senha ativa, ou undefined.
+ */
+function buscarSenhaAtivaDoCliente(clienteId) {
+  const sql = `
+    SELECT s.id,
+           t.prefixo || printf('%03d', s.numero) AS codigo,
+           s.status
+      FROM senhas s
+      JOIN tipos_atendimento t ON t.id = s.tipo_id
+     WHERE s.cliente_id = ?
+       AND s.status IN ('aguardando', 'chamada', 'em_atendimento')`;
+  return db.prepare(sql).get(clienteId);
+}
+
+/**
+ * Insere uma nova senha com o próximo número do dia para o tipo.
+ * O número é calculado dentro do próprio INSERT (um único comando atômico),
+ * então duas retiradas seguidas nunca recebem o mesmo número.
+ *
+ * @param {number} tipoId - Id do tipo de atendimento.
+ * @param {number} clienteId - Id do cliente dono da senha.
+ * @returns {number} Id da senha criada.
+ * @throws {Error} Erro do SQLite (code SQLITE_CONSTRAINT_*) se uma restrição for violada,
+ *         como o índice de uma senha ativa por cliente.
+ */
+function inserirSenhaDoDia(tipoId, clienteId) {
+  const sql = `
+    INSERT INTO senhas (numero, tipo_id, cliente_id)
+    SELECT COALESCE(MAX(numero), 0) + 1, ?, ?
+      FROM senhas
+     WHERE tipo_id = ?
+       AND data_emissao = date('now', 'localtime')`;
+  const resultado = db.prepare(sql).run(tipoId, clienteId, tipoId);
+  return Number(resultado.lastInsertRowid);
+}
+
+/**
+ * Busca uma senha pelo id, já com o código e o nome do tipo.
+ *
+ * @param {number} id - Id da senha.
+ * @returns {{id: number, codigo: string, tipo: string, status: string, criada_em: string} | undefined}
+ */
+function buscarSenhaPorId(id) {
+  const sql = `
+    SELECT s.id,
+           t.prefixo || printf('%03d', s.numero) AS codigo,
+           t.nome AS tipo,
+           s.status,
+           s.criada_em
+      FROM senhas s
+      JOIN tipos_atendimento t ON t.id = s.tipo_id
+     WHERE s.id = ?`;
+  return db.prepare(sql).get(id);
+}
+module.exports = {
+  listarFilaEspera,
+  contarPorTipoEStatus,
+  listarTipos,
+  buscarTipoPorId,
+  buscarSenhaAtivaDoCliente,
+  inserirSenhaDoDia,
+  buscarSenhaPorId,
+};
