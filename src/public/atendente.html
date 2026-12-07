@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<!--
+  atendente.html - Painel do atendente: chamar senhas, conduzir o atendimento e ver a fila.
+  O conteúdo dinâmico é desenhado por /js/atendente.js (sempre com textContent).
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel - FilaFácil | Sérgio Onofre Advocacia</title>
+  <link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-conteudo">
+      <div class="marca">Sérgio Onofre Advocacia <small>FILAFÁCIL · PAINEL DO ATENDENTE</small></div>
+      <div class="usuario">
+        <span id="nome-usuario"></span>
+        <button id="btn-sair" type="button" class="botao botao-secundario">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="conteudo">
+    <div id="mensagem" class="aviso" role="status" aria-live="polite" hidden></div>
+
+    <section class="cartao" aria-labelledby="titulo-chamar">
+      <h2 id="titulo-chamar">Chamar próxima senha</h2>
+      <div id="regiao-chamar"></div>
+    </section>
+
+    <section class="cartao" aria-labelledby="titulo-andamento">
+      <h2 id="titulo-andamento">Em atendimento</h2>
+      <div id="regiao-andamento"></div>
+    </section>
+
+    <div class="grade grade-2">
+      <section class="cartao" aria-labelledby="titulo-fila">
+        <h2 id="titulo-fila">Fila de espera</h2>
+        <div id="regiao-fila"></div>
+      </section>
+
+      <section class="cartao" aria-labelledby="titulo-resumo">
+        <h2 id="titulo-resumo">Resumo do dia</h2>
+        <div id="regiao-resumo"></div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="/js/atendente.js"></script>
+</body>
+</html>
