@@ -196,6 +196,50 @@ function atualizarStatus(id, statusEsperado, novoStatus) {
   return resultado.changes === 1;
 }
 
+/**
+ * Conta quantas senhas aguardando do mesmo tipo e dia estão na frente de uma senha.
+ * A ordem é a mesma da chamada (criada_em e, em empate, id), então a posição
+ * mostrada ao cliente é exatamente a ordem em que ele será chamado.
+ *
+ * @param {number} senhaId - Id da senha consultada.
+ * @returns {number} Quantidade de senhas à frente (0 = é a próxima).
+ */
+function contarAFrente(senhaId) {
+  const sql = `
+    SELECT COUNT(*) AS total
+      FROM senhas atual
+      JOIN senhas outra ON outra.tipo_id = atual.tipo_id
+                       AND outra.data_emissao = atual.data_emissao
+     WHERE atual.id = ?
+       AND outra.status = 'aguardando'
+       AND (outra.criada_em < atual.criada_em
+            OR (outra.criada_em = atual.criada_em AND outra.id < atual.id))`;
+  return db.prepare(sql).get(senhaId).total;
+}
+
+/**
+ * Lista as senhas de hoje que estão sendo atendidas (chamadas ou em atendimento).
+ * O atendente usa esta lista para saber o que ainda precisa iniciar ou finalizar.
+ *
+ * @returns {Array<{id: number, codigo: string, tipo: string, cliente: string, status: string, chamada_em: string}>}
+ */
+function listarEmAndamento() {
+  const sql = `
+    SELECT s.id,
+           t.prefixo || printf('%03d', s.numero) AS codigo,
+           t.nome AS tipo,
+           u.nome AS cliente,
+           s.status,
+           s.chamada_em
+      FROM senhas s
+      JOIN tipos_atendimento t ON t.id = s.tipo_id
+      JOIN usuarios u          ON u.id = s.cliente_id
+     WHERE s.status IN ('chamada', 'em_atendimento')
+       AND s.data_emissao = date('now', 'localtime')
+     ORDER BY s.chamada_em, s.id`;
+  return db.prepare(sql).all();
+}
+
 module.exports = {
   listarFilaEspera,
   contarPorTipoEStatus,
@@ -207,4 +251,6 @@ module.exports = {
   buscarSenhaParaRegra,
   chamarProximaDoTipo,
   atualizarStatus,
+  contarAFrente,
+  listarEmAndamento,
 };
