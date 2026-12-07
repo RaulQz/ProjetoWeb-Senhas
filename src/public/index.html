@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar - FilaFácil | Sérgio Onofre Advocacia</title>
+  <link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-conteudo">
+      <div class="marca">Sérgio Onofre Advocacia <small>FILAFÁCIL · ATENDIMENTO POR SENHA</small></div>
+    </div>
+  </header>
+
+  <main class="conteudo">
+    <section class="cartao entrada" aria-labelledby="titulo-entrada">
+      <h1 id="titulo-entrada">Bem-vindo</h1>
+
+      <div class="abas" role="group" aria-label="Escolha uma opção">
+        <button type="button" id="aba-login" class="aba" aria-selected="true">Entrar</button>
+        <button type="button" id="aba-cadastro" class="aba" aria-selected="false">Criar conta</button>
+      </div>
+
+      <div id="painel-login">
+        <form id="form-login" novalidate>
+          <label for="login-cpf">CPF</label>
+          <input id="login-cpf" name="cpf" inputmode="numeric" autocomplete="username" maxlength="14" required>
+          <label for="login-senha">Senha</label>
+          <input id="login-senha" name="senha" type="password" autocomplete="current-password" required>
+          <button id="btn-login" type="submit" class="botao botao-largo">Entrar</button>
+        </form>
+        <div id="msg-login" aria-live="polite"></div>
+      </div>
+
+      <div id="painel-cadastro" hidden>
+        <form id="form-cadastro" novalidate>
+          <label for="cad-nome">Nome completo</label>
+          <input id="cad-nome" name="nome" autocomplete="name" maxlength="100" required>
+          <label for="cad-cpf">CPF</label>
+          <input id="cad-cpf" name="cpf" inputmode="numeric" autocomplete="off" maxlength="14" required>
+          <label for="cad-telefone">Telefone com DDD</label>
+          <input id="cad-telefone" name="telefone" type="tel" autocomplete="tel" maxlength="20" required>
+          <label for="cad-senha">Senha (8 a 72 caracteres)</label>
+          <input id="cad-senha" name="senha" type="password" autocomplete="new-password" maxlength="72" required>
+          <button id="btn-cadastro" type="submit" class="botao botao-largo">Criar conta e entrar</button>
+        </form>
+        <div id="msg-cadastro" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/js/login.js"></script>
+</body>
+</html>

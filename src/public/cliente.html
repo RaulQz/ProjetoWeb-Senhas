@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Minha senha - FilaFácil | Sérgio Onofre Advocacia</title>
+  <link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-conteudo">
+      <div class="marca">Sérgio Onofre Advocacia <small>FILAFÁCIL · ÁREA DO CLIENTE</small></div>
+      <div class="usuario">
+        <span id="nome-usuario"></span>
+        <button id="btn-sair" type="button" class="botao botao-secundario">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="conteudo">
+    <div id="mensagem" class="aviso" role="status" aria-live="polite" hidden></div>
+
+    <section class="cartao" aria-labelledby="titulo-senha">
+      <h2 id="titulo-senha">Minha senha</h2>
+      <div id="regiao-senha"></div>
+    </section>
+
+    <section id="painel-retirada" class="cartao" aria-labelledby="titulo-retirada" hidden>
+      <h2 id="titulo-retirada">Retirar senha</h2>
+      <form id="form-retirada" novalidate>
+        <label for="tipo">Tipo de atendimento</label>
+        <select id="tipo" name="tipo"></select>
+        <div id="msg-tipos" aria-live="polite"></div>
+        <button id="btn-retirar" type="submit" class="botao botao-largo">Retirar senha</button>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="/js/cliente.js"></script>
+</body>
+</html>

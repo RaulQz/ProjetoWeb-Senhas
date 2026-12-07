@@ -1,0 +1,86 @@
+/*
+ * estilo.css - Visual do FilaFácil (Sérgio Onofre Advocacia).
+ * Para trocar a identidade visual, edite apenas as variáveis em :root.
+ * Fontes do sistema (sem arquivos externos): carrega rápido e respeita a política de segurança.
+ */
+:root {
+  --cor-principal: #14213d;   /* azul-marinho: cabeçalho e botões */
+  --cor-destaque: #b08d57;    /* dourado: detalhes */
+  --cor-fundo: #f6f4ef;
+  --cor-cartao: #ffffff;
+  --cor-texto: #1d2433;
+  --cor-suave: #5b6578;
+  --cor-borda: #d9d5ca;
+  --cor-sucesso: #1f6f4a;
+  --cor-erro: #a62b2b;
+  --cor-info: #35507a;
+  --fonte-titulo: Georgia, "Times New Roman", serif;
+  --fonte-texto: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+/* O atributo hidden precisa vencer qualquer "display" definido nas classes abaixo. */
+[hidden] { display: none !important; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--cor-fundo); color: var(--cor-texto); font-family: var(--fonte-texto); line-height: 1.5; }
+h1, h2 { font-family: var(--fonte-titulo); margin: 0 0 .75rem; }
+h2 { font-size: 1.25rem; color: var(--cor-principal); }
+
+.topo { background: var(--cor-principal); color: #fff; border-bottom: 4px solid var(--cor-destaque); }
+.topo-conteudo { max-width: 960px; margin: 0 auto; padding: 1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.marca { font-family: var(--fonte-titulo); font-size: 1.3rem; }
+.marca small { display: block; font-family: var(--fonte-texto); font-size: .8rem; color: var(--cor-destaque); letter-spacing: .04em; }
+.usuario { display: flex; align-items: center; gap: .75rem; font-size: .95rem; }
+
+.conteudo { max-width: 960px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+.grade { display: grid; gap: 1rem; }
+@media (min-width: 800px) { .grade-2 { grid-template-columns: 1fr 1fr; } }
+
+.cartao { background: var(--cor-cartao); border: 1px solid var(--cor-borda); border-radius: 8px; padding: 1.25rem; margin-bottom: 1rem; }
+.entrada { max-width: 440px; margin: 2rem auto; }
+
+label { display: block; font-weight: 600; margin: .75rem 0 .25rem; }
+input, select { width: 100%; padding: .6rem .7rem; border: 1px solid var(--cor-borda); border-radius: 6px; font: inherit; background: #fff; }
+input:focus, select:focus, button:focus-visible { outline: 3px solid var(--cor-destaque); outline-offset: 1px; }
+
+.botao { display: inline-block; padding: .6rem 1.1rem; border: 1px solid var(--cor-principal); border-radius: 6px; background: var(--cor-principal); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.botao:hover:not(:disabled) { filter: brightness(1.15); }
+.botao:disabled { opacity: .55; cursor: not-allowed; }
+.botao-secundario { background: #fff; color: var(--cor-principal); }
+.botao-largo { width: 100%; margin-top: 1.25rem; }
+.topo .botao-secundario { padding: .35rem .8rem; }
+
+.abas { display: flex; gap: .5rem; margin-bottom: 1rem; }
+.aba { flex: 1; padding: .55rem; border: 1px solid var(--cor-borda); background: #fff; font: inherit; cursor: pointer; border-radius: 6px; }
+.aba[aria-selected="true"] { background: var(--cor-principal); color: #fff; border-color: var(--cor-principal); }
+
+/* Os quatro estados de tela: carregando, vazio, erro (e sucesso = o conteúdo em si). */
+.estado { margin: .5rem 0; padding: .75rem; border-radius: 6px; background: #efece4; color: var(--cor-suave); }
+.estado-erro { background: #f8e3e3; color: var(--cor-erro); }
+
+.aviso { position: sticky; top: .5rem; z-index: 5; margin-bottom: 1rem; padding: .75rem 1rem; border-radius: 6px; font-weight: 600; border: 1px solid; }
+.aviso-sucesso { background: #e2f3ea; color: var(--cor-sucesso); border-color: var(--cor-sucesso); }
+.aviso-erro { background: #f8e3e3; color: var(--cor-erro); border-color: var(--cor-erro); }
+.aviso-info { background: #e5ecf7; color: var(--cor-info); border-color: var(--cor-info); }
+
+.cartao-senha { text-align: center; padding: .5rem; }
+.codigo-senha { font-family: var(--fonte-titulo); font-size: 4rem; line-height: 1; margin: .25rem 0; color: var(--cor-principal); }
+.tipo-senha { margin: 0 0 .5rem; color: var(--cor-suave); }
+.posicao, .destaque { font-weight: 600; margin: .75rem 0; }
+.destaque { color: var(--cor-sucesso); font-size: 1.1rem; }
+
+.etiqueta { display: inline-block; padding: .1rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 700; background: #e7e3d8; color: var(--cor-texto); margin-left: .5rem; }
+.etiqueta-aguardando { background: #e5ecf7; color: var(--cor-info); }
+.etiqueta-chamada { background: #fbefd2; color: #8a5a00; }
+.etiqueta-em_atendimento { background: #e2f3ea; color: var(--cor-sucesso); }
+.etiqueta-cancelada, .etiqueta-ausente { background: #f8e3e3; color: var(--cor-erro); }
+
+.lista { list-style: none; margin: 0; padding: 0; }
+.item { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .6rem 0; border-bottom: 1px solid var(--cor-borda); }
+.item:last-child { border-bottom: 0; }
+.acoes { display: flex; gap: .5rem; flex-wrap: wrap; }
+.botoes-chamar { display: flex; gap: .5rem; flex-wrap: wrap; }
+
+table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--cor-borda); }
+th { color: var(--cor-suave); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
