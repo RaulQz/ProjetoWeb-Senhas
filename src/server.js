@@ -1,35 +1,39 @@
-
 /*
- * FilaFácil — Servidor principal
- * Inicializa o Express e configura as proteções básicas da aplicação.
+ * FilaFácil - Servidor principal
+ * Monta o Express: segurança básica, middlewares, rotas e tratamento de erros.
+ * A ORDEM dos app.use importa: o Express executa na sequência em que foram registrados.
  */
-
 require('dotenv').config();
 
 const express = require('express');
 const helmet = require('helmet');
 const path = require('path');
 
+const registroRequisicoes = require('./middlewares/registroRequisicoes');
+const { rotaNaoEncontrada, tratarErros } = require('./middlewares/erros');
+const rotasStatus = require('./routes/status');
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middlewares básicos
+// 1. Primeiro o log (para registrar tudo) e o helmet (cabeçalhos de segurança).
+app.use(registroRequisicoes);
 app.use(helmet());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
 
-// Arquivos públicos do frontend
+// 2. Leitura do corpo JSON. O limite pequeno barra corpos absurdos (basta para nossos formulários).
+app.use(express.json({ limit: '10kb' }));
+app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+
+// 3. Arquivos públicos do front end.
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Rota inicial para verificar o servidor
-app.get('/api/status', (req, res) => {
-    res.status(200).json({
-        sistema: 'FilaFácil',
-        status: 'online'
-    });
-});
+// 4. Rotas da API (um Router por recurso).
+app.use('/api/status', rotasStatus);
 
-// Inicialização
+// 5. Por último: rota inexistente e tratador central de erros.
+app.use(rotaNaoEncontrada);
+app.use(tratarErros);
+
 app.listen(PORT, () => {
-    console.log(`FilaFácil rodando em http://localhost:${PORT}`);
+  console.log(`FilaFácil rodando em http://localhost:${PORT}`);
 });
