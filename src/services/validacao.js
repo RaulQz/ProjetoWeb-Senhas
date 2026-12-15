@@ -78,15 +78,22 @@ function validarNome(nome) {
 }
 
 /**
- * Valida o telefone: só números, espaços, parênteses, "+" e hífen,
+ * Valida o telefone, que é OPCIONAL no balcão: ausente, null ou vazio viram null.
+ * Quando informado, aceita números, espaços, parênteses, "+" e hífen,
  * com 10 ou 11 dígitos (DDD + número).
  *
- * @param {*} telefone - Telefone informado.
- * @returns {string} Telefone sem espaços nas pontas.
- * @throws {ErroValidacao} Se tiver caracteres inválidos ou quantidade errada de dígitos.
+ * @param {*} telefone - Telefone informado (ou nada).
+ * @returns {string|null} Telefone sem espaços nas pontas, ou null se não informado.
+ * @throws {ErroValidacao} Se informado com caracteres inválidos ou quantidade errada de dígitos.
  */
-function validarTelefone(telefone) {
+function validarTelefoneOpcional(telefone) {
+  if (telefone === undefined || telefone === null) {
+    return null;
+  }
   const limpo = exigirTexto(telefone, 'telefone').trim();
+  if (limpo === '') {
+    return null;
+  }
   const qtdDigitos = limpo.replace(/\D/g, '').length;
   if (!/^[\d\s()+-]+$/.test(limpo) || qtdDigitos < 10 || qtdDigitos > 11) {
     throw new ErroValidacao('Telefone inválido. Informe o DDD e o número.');
@@ -95,8 +102,44 @@ function validarTelefone(telefone) {
 }
 
 /**
- * Valida a senha de cadastro: de 8 a 72 caracteres.
+ * Valida os dados de um cliente digitados pela recepção.
+ * Nome e CPF são obrigatórios; o telefone é opcional.
+ *
+ * @param {{nome: *, cpf: *, telefone: *}} dados - Corpo da requisição.
+ * @returns {{nome: string, cpf: string, telefone: string|null}} Dados limpos.
+ * @throws {ErroValidacao} No primeiro campo inválido.
+ */
+function validarCliente(dados) {
+  // O corpo pode vir vazio ou não ser objeto; evita erro ao ler as propriedades.
+  const { nome, cpf, telefone } = dados || {};
+  return {
+    nome: validarNome(nome),
+    cpf: normalizarCpf(cpf),
+    telefone: validarTelefoneOpcional(telefone),
+  };
+}
+
+/**
+ * Valida o login (nome de usuário) da equipe: de 3 a 30 caracteres entre letras
+ * minúsculas, números, ponto, hífen e sublinhado. Maiúsculas são convertidas.
+ * O banco trata "Carlos" e "carlos" como o mesmo login (COLLATE NOCASE).
+ *
+ * @param {*} login - Login informado.
+ * @returns {string} Login em minúsculas, sem espaços nas pontas.
+ * @throws {ErroValidacao} Se tiver tamanho ou caracteres fora do permitido.
+ */
+function validarLogin(login) {
+  const limpo = exigirTexto(login, 'login').trim().toLowerCase();
+  if (!/^[a-z0-9._-]{3,30}$/.test(limpo)) {
+    throw new ErroValidacao('Login inválido: use de 3 a 30 letras, números, ponto, hífen ou sublinhado.');
+  }
+  return limpo;
+}
+
+/**
+ * Valida uma senha NOVA (para criar contas da equipe): de 8 a 72 caracteres.
  * O limite de 72 existe porque o bcrypt ignora o que passar de 72 bytes.
+ * Não é usada no login: ali só se compara com o hash guardado.
  *
  * @param {*} senha - Senha informada.
  * @returns {string} A própria senha (nunca é alterada nem registrada em log).
@@ -111,27 +154,28 @@ function validarSenha(senha) {
 }
 
 /**
- * Valida o cadastro completo de um cliente.
+ * Valida o nome da mesa (ou sala) para onde o cliente deve ir: de 1 a 20
+ * caracteres entre letras, números, espaço, ponto e hífen (ex.: "Mesa 2", "Sala 1-A").
+ * É exibido na TV, então a lista de caracteres é propositalmente curta.
  *
- * @param {{nome: *, cpf: *, telefone: *, senha: *}} dados - Corpo da requisição.
- * @returns {{nome: string, cpf: string, telefone: string, senha: string}} Dados limpos.
- * @throws {ErroValidacao} No primeiro campo inválido.
+ * @param {*} mesa - Mesa informada pelo atendente.
+ * @returns {string} Mesa sem espaços nas pontas.
+ * @throws {ErroValidacao} Se vazia, longa demais ou com caracteres fora do permitido.
  */
-function validarCadastro(dados) {
-  // O corpo pode vir vazio ou não ser objeto; evita erro ao ler as propriedades.
-  const { nome, cpf, telefone, senha } = dados || {};
-  return {
-    nome: validarNome(nome),
-    cpf: normalizarCpf(cpf),
-    telefone: validarTelefone(telefone),
-    senha: validarSenha(senha),
-  };
+function validarMesa(mesa) {
+  const limpa = exigirTexto(mesa, 'mesa').trim();
+  if (!/^[\p{L}\p{N} .-]{1,20}$/u.test(limpa)) {
+    throw new ErroValidacao('Informe a mesa com até 20 caracteres (letras, números, espaço, ponto ou hífen).');
+  }
+  return limpa;
 }
 
 module.exports = {
   normalizarCpf,
   validarNome,
-  validarTelefone,
+  validarTelefoneOpcional,
+  validarCliente,
+  validarLogin,
   validarSenha,
-  validarCadastro,
+  validarMesa,
 };
