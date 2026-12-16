@@ -4,200 +4,92 @@
  * Não contém SQL: tudo que toca o banco passa pela camada de dados.
  */
 const dados = require('../data/senhasDados');
-const {
-  ErroValidacao,
-  ErroNaoEncontrado,
-  ErroProibido,
-  ErroConflito,
-} = require('./erros');
+const { emTransacao } = require('../data/transacao');
+const { salvarCliente } = require('./clientesServico');
+const { ErroValidacao, ErroNaoEncontrado, ErroConflito } = require('./erros');
 
 /**
- * Máquina de estados da senha: de cada status, para quais ele pode ir.
- * Fica em um só lugar para a regra ser fácil de auditar e de explicar.
- * Status finais (finalizada, ausente, cancelada) não têm saída.
- */
-const TRANSICOES = {
-  aguardando: ['chamada', 'cancelada'],
-  chamada: ['em_atendimento', 'ausente'],
-  em_atendimento: ['finalizada'],
-  finalizada: [],
-  ausente: [],
-  cancelada: [],
-};
-
-/**
- * Valida o tipo de atendimento: inteiro positivo e existente.
+ * Descobre o tipo de atendimento da senha.
+ * Se o tipo não for informado e existir um só, usa esse (é o caso de hoje). Se houver
+ * vários, a recepção precisa escolher. Assim o sistema funciona sem tela de escolha
+ * agora e continua correto se novos tipos forem criados no futuro.
  *
- * @param {number} tipoId - Id informado.
- * @throws {ErroValidacao} Se não for um inteiro positivo.
- * @throws {ErroNaoEncontrado} Se o tipo não existir.
+ * @param {*} tipoId - Tipo informado, ou undefined/null para usar o único existente.
+ * @returns {{id: number, nome: string, prefixo: string}} O tipo escolhido.
+ * @throws {ErroValidacao} Se o tipo for inválido ou a escolha for obrigatória e não foi feita.
+ * @throws {ErroNaoEncontrado} Se o tipo informado não existir.
  */
-function exigirTipoValido(tipoId) {
+function resolverTipo(tipoId) {
+  if (tipoId === undefined || tipoId === null) {
+    const tipos = dados.listarTipos();
+    if (tipos.length !== 1) {
+      throw new ErroValidacao('Escolha o tipo de atendimento.');
+    }
+    return tipos[0];
+  }
   if (!Number.isInteger(tipoId) || tipoId <= 0) {
     throw new ErroValidacao('Escolha um tipo de atendimento válido.');
   }
-  if (!dados.buscarTipoPorId(tipoId)) {
+  const tipo = dados.buscarTipoPorId(tipoId);
+  if (!tipo) {
     throw new ErroNaoEncontrado('Tipo de atendimento não encontrado.');
   }
+  return tipo;
 }
 
 /**
- * Busca a senha para aplicar uma regra, ou falha.
+ * Emite uma senha para uma pessoa, a pedido da recepção.
+ * REGRA PRINCIPAL: uma pessoa (identificada pelo CPF) só pode ter uma senha ativa por vez.
  *
- * @param {number} senhaId - Id da senha.
- * @returns {{id: number, codigo: string, cliente_id: number, atendente_id: number|null, status: string}}
- * @throws {ErroValidacao} Se o id não for um inteiro positivo.
- * @throws {ErroNaoEncontrado} Se a senha não existir.
- */
-function exigirSenha(senhaId) {
-  if (!Number.isInteger(senhaId) || senhaId <= 0) {
-    throw new ErroValidacao('Identificador de senha inválido.');
-  }
-  const senha = dados.buscarSenhaParaRegra(senhaId);
-  if (!senha) {
-    throw new ErroNaoEncontrado('Senha não encontrada.');
-  }
-  return senha;
-}
-
-/**
- * Aplica uma transição de status, respeitando a máquina de estados.
- * É o único caminho para mudar o status de uma senha já existente.
+ * Tudo acontece em uma transação: salvar o cliente, conferir a regra e criar a senha.
+ * Se a regra for violada, nem as correções de nome e telefone digitadas ficam salvas.
  *
- * @param {{id: number, codigo: string, status: string}} senha - Senha no estado atual.
- * @param {string} novoStatus - Status desejado.
- * @returns {{id: number, codigo: string, tipo: string, status: string, criada_em: string}} A senha atualizada.
- * @throws {ErroConflito} Se a transição não for permitida ou a senha mudou no meio do caminho.
+ * @param {number} atendenteId - Id de quem está emitindo (vem do token JWT, nunca do corpo).
+ * @param {{nome: *, cpf: *, telefone: *, tipoId: *}} corpo - Dados digitados pela recepção.
+ * @returns {{
+ *   senha: {id: number, codigo: string, tipo: string, status: string, criada_em: string, posicao: number},
+ *   cliente: {nome: string},
+ *   clienteNovo: boolean
+ * }} A senha emitida (posicao 1 = próxima a ser chamada) e o nome do cliente.
+ * @throws {ErroValidacao} Se os dados do cliente ou o tipo forem inválidos.
+ * @throws {ErroNaoEncontrado} Se o tipo informado não existir.
+ * @throws {ErroConflito} Se a pessoa já tiver uma senha ativa.
  */
-function aplicarTransicao(senha, novoStatus) {
-  if (!TRANSICOES[senha.status].includes(novoStatus)) {
-    throw new ErroConflito(
-      `A senha ${senha.codigo} está "${senha.status}" e não pode passar para "${novoStatus}".`
-    );
-  }
-  // O banco só muda se o status ainda for o que lemos: protege contra duas
-  // requisições alterando a mesma senha ao mesmo tempo.
-  if (!dados.atualizarStatus(senha.id, senha.status, novoStatus)) {
-    throw new ErroConflito('A senha foi alterada por outra ação. Atualize e tente novamente.');
-  }
-  return dados.buscarSenhaPorId(senha.id);
-}
+function emitirSenha(atendenteId, corpo) {
+  const { tipoId } = corpo || {};
+  const tipo = resolverTipo(tipoId);
 
-/**
- * Retira uma senha para o cliente.
- * REGRA PRINCIPAL: um cliente só pode ter uma senha ativa por vez.
- *
- * @param {number} clienteId - Id do cliente (vem do token JWT, nunca do corpo da requisição).
- * @param {number} tipoId - Id do tipo de atendimento escolhido.
- * @returns {{id: number, codigo: string, tipo: string, status: string, criada_em: string}}
- *          A senha criada (status "aguardando").
- * @throws {ErroValidacao} Se tipoId não for um inteiro positivo.
- * @throws {ErroNaoEncontrado} Se o tipo de atendimento não existir.
- * @throws {ErroConflito} Se o cliente já tiver uma senha ativa.
- */
-function retirarSenha(clienteId, tipoId) {
-  exigirTipoValido(tipoId);
+  return emTransacao(() => {
+    const { cliente, novo } = salvarCliente(corpo);
 
-  // Verificação no serviço: dá uma mensagem clara dizendo QUAL senha já existe.
-  const ativa = dados.buscarSenhaAtivaDoCliente(clienteId);
-  if (ativa) {
-    throw new ErroConflito(`Você já possui a senha ${ativa.codigo} (${ativa.status}).`);
-  }
-
-  try {
-    const id = dados.inserirSenhaDoDia(tipoId, clienteId);
-    return dados.buscarSenhaPorId(id);
-  } catch (erro) {
-    // Rede de segurança: se duas requisições passarem pela verificação acima
-    // ao mesmo tempo, o índice único parcial do banco recusa a segunda.
-    if (erro.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      throw new ErroConflito('Você já possui uma senha ativa.');
+    // Verificação no serviço: dá uma mensagem clara dizendo QUAL senha a pessoa já tem.
+    const ativa = dados.buscarSenhaAtivaDoCliente(cliente.id);
+    if (ativa) {
+      throw new ErroConflito(
+        `${cliente.nome} já possui a senha ${ativa.codigo} (${ativa.status.replace('_', ' ')}).`
+      );
     }
-    throw erro;
-  }
+
+    let id;
+    try {
+      id = dados.inserirSenhaDoDia(tipo.id, cliente.id, atendenteId);
+    } catch (erro) {
+      // Rede de segurança: se duas emissões passarem pela verificação acima ao mesmo
+      // tempo, o índice único parcial do banco recusa a segunda.
+      if (erro.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        throw new ErroConflito(
+          erro.message.includes('senhas.cliente_id')
+            ? `${cliente.nome} já possui uma senha ativa.`
+            : 'Outra senha foi emitida ao mesmo tempo. Tente novamente.'
+        );
+      }
+      throw erro;
+    }
+
+    const senha = dados.buscarSenhaPorId(id);
+    senha.posicao = dados.contarAFrente(id) + 1; // 1 = próxima a ser chamada
+    return { senha, cliente: { nome: cliente.nome }, clienteNovo: novo };
+  });
 }
 
-/**
- * Chama a próxima senha do tipo, sempre a mais antiga (ordem de chegada).
- * O atendente não escolhe qual chamar: o servidor impede "furar a fila".
- * Corresponde à transição aguardando -> chamada.
- *
- * @param {number} atendenteId - Id do atendente (vem do token JWT).
- * @param {number} tipoId - Tipo de atendimento a chamar.
- * @returns {{id: number, codigo: string, tipo: string, status: string, criada_em: string}} A senha chamada.
- * @throws {ErroValidacao} Se tipoId for inválido.
- * @throws {ErroNaoEncontrado} Se o tipo não existir ou não houver senhas aguardando.
- */
-function chamarProxima(atendenteId, tipoId) {
-  exigirTipoValido(tipoId);
-  const id = dados.chamarProximaDoTipo(tipoId, atendenteId);
-  if (id === undefined) {
-    throw new ErroNaoEncontrado('Não há senhas aguardando para este tipo.');
-  }
-  return dados.buscarSenhaPorId(id);
-}
-
-/**
- * Inicia o atendimento de uma senha chamada (chamada -> em_atendimento).
- *
- * @param {number} senhaId - Id da senha.
- * @returns {{id: number, codigo: string, tipo: string, status: string, criada_em: string}}
- * @throws {ErroNaoEncontrado} Se a senha não existir.
- * @throws {ErroConflito} Se a senha não estiver "chamada".
- */
-function iniciarAtendimento(senhaId) {
-  return aplicarTransicao(exigirSenha(senhaId), 'em_atendimento');
-}
-
-/**
- * Marca como ausente uma senha chamada cujo cliente não compareceu (chamada -> ausente).
- *
- * @param {number} senhaId - Id da senha.
- * @returns {{id: number, codigo: string, tipo: string, status: string, criada_em: string}}
- * @throws {ErroNaoEncontrado} Se a senha não existir.
- * @throws {ErroConflito} Se a senha não estiver "chamada".
- */
-function marcarAusente(senhaId) {
-  return aplicarTransicao(exigirSenha(senhaId), 'ausente');
-}
-
-/**
- * Finaliza o atendimento (em_atendimento -> finalizada).
- *
- * @param {number} senhaId - Id da senha.
- * @returns {{id: number, codigo: string, tipo: string, status: string, criada_em: string}}
- * @throws {ErroNaoEncontrado} Se a senha não existir.
- * @throws {ErroConflito} Se a senha não estiver "em_atendimento".
- */
-function finalizarAtendimento(senhaId) {
-  return aplicarTransicao(exigirSenha(senhaId), 'finalizada');
-}
-
-/**
- * Cancela a senha do próprio cliente (aguardando -> cancelada).
- * PROTEÇÃO CONTRA IDOR: o dono é conferido no servidor, comparando o dono
- * gravado no banco com o cliente do token; o id da URL sozinho nunca basta.
- *
- * @param {number} clienteId - Id do cliente autenticado (vem do token JWT).
- * @param {number} senhaId - Id da senha a cancelar.
- * @returns {{id: number, codigo: string, tipo: string, status: string, criada_em: string}}
- * @throws {ErroNaoEncontrado} Se a senha não existir.
- * @throws {ErroProibido} Se a senha pertencer a outro cliente.
- * @throws {ErroConflito} Se a senha não estiver mais "aguardando".
- */
-function cancelarSenha(clienteId, senhaId) {
-  const senha = exigirSenha(senhaId);
-  if (senha.cliente_id !== clienteId) {
-    throw new ErroProibido('Você só pode cancelar a sua própria senha.');
-  }
-  return aplicarTransicao(senha, 'cancelada');
-}
-
-module.exports = {
-  retirarSenha,
-  chamarProxima,
-  iniciarAtendimento,
-  marcarAusente,
-  finalizarAtendimento,
-  cancelarSenha,
-};
+module.exports = { emitirSenha };
