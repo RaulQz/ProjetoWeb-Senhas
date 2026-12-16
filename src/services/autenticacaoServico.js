@@ -1,16 +1,16 @@
 /**
- * autenticacaoServico.js - Cadastro, login e verificação de token (JWT).
- * Regras de segurança de acesso ficam aqui; as rotas apenas repassam os dados.
+ * autenticacaoServico.js - Login da equipe e verificação de token (JWT).
+ * Só a equipe entra no sistema: clientes não têm conta (a recepção cadastra os dados deles).
  * Senhas só existem em texto puro dentro destas funções; no banco vai o hash bcrypt.
  */
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const dados = require('../data/usuariosDados');
-const { validarCadastro, normalizarCpf } = require('./validacao');
-const { ErroConflito, ErroNaoAutenticado } = require('./erros');
+const { validarLogin } = require('./validacao');
+const { ErroNaoAutenticado } = require('./erros');
 
 const CUSTO_HASH = 10; // custo do bcrypt: equilíbrio entre segurança e velocidade
-const MENSAGEM_LOGIN = 'CPF ou senha incorretos.';
+const MENSAGEM_LOGIN = 'Login ou senha incorretos.';
 const SEGREDO_MODELO = 'troque-por-um-segredo-longo-e-aleatorio'; // valor do .env.example
 
 /**
@@ -31,56 +31,24 @@ function obterSegredo() {
 
 const SEGREDO = obterSegredo();
 
-// Hash de uma senha qualquer, usado quando o CPF não existe: o login gasta o mesmo
-// tempo com CPF inexistente e com senha errada, e ninguém descobre quais CPFs são clientes.
+// Hash de uma senha qualquer, usado quando o login não existe: a verificação gasta o mesmo
+// tempo com login inexistente e com senha errada, e ninguém descobre quais logins existem.
 const HASH_FALSO = bcrypt.hashSync('senha-que-nunca-sera-usada', CUSTO_HASH);
 
 /**
- * Cadastra um novo cliente.
+ * Autentica um membro da equipe por login e senha e emite um token JWT.
+ * A mensagem de falha é a mesma para login inválido, login inexistente e senha errada,
+ * para não revelar quais logins estão cadastrados.
  *
- * @param {{nome: *, cpf: *, telefone: *, senha: *}} dadosBrutos - Corpo da requisição.
- * @returns {{id: number, nome: string, papel: string}} O cliente criado (sem CPF nem hash).
- * @throws {ErroValidacao} Se algum campo for inválido.
- * @throws {ErroConflito} Se já existir cadastro com o CPF.
- */
-function cadastrarCliente(dadosBrutos) {
-  const { nome, cpf, telefone, senha } = validarCadastro(dadosBrutos);
-
-  if (dados.buscarPorCpf(cpf)) {
-    throw new ErroConflito('Já existe um cadastro com este CPF.');
-  }
-
-  try {
-    const id = dados.inserirCliente({
-      nome,
-      cpf,
-      telefone,
-      senhaHash: bcrypt.hashSync(senha, CUSTO_HASH),
-    });
-    return { id, nome, papel: 'cliente' };
-  } catch (erro) {
-    // Duas requisições com o mesmo CPF ao mesmo tempo: o UNIQUE do banco decide.
-    if (erro.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      throw new ErroConflito('Já existe um cadastro com este CPF.');
-    }
-    throw erro;
-  }
-}
-
-/**
- * Autentica por CPF e senha e emite um token JWT.
- * A mensagem de falha é a mesma para CPF inexistente, CPF inválido e senha errada,
- * para não revelar quais CPFs estão cadastrados.
- *
- * @param {*} cpfBruto - CPF informado.
+ * @param {*} loginBruto - Login informado (maiúsculas e espaços nas pontas são ignorados).
  * @param {*} senha - Senha informada.
  * @returns {{token: string, usuario: {id: number, nome: string, papel: string}}}
  * @throws {ErroNaoAutenticado} Se as credenciais não conferirem.
  */
-function autenticar(cpfBruto, senha) {
-  let cpf;
+function autenticar(loginBruto, senha) {
+  let login;
   try {
-    cpf = normalizarCpf(cpfBruto);
+    login = validarLogin(loginBruto);
   } catch (erro) {
     throw new ErroNaoAutenticado(MENSAGEM_LOGIN);
   }
@@ -88,14 +56,14 @@ function autenticar(cpfBruto, senha) {
     throw new ErroNaoAutenticado(MENSAGEM_LOGIN);
   }
 
-  const usuario = dados.buscarPorCpf(cpf);
+  const usuario = dados.buscarPorLogin(login);
   const confere = bcrypt.compareSync(senha, usuario ? usuario.senha_hash : HASH_FALSO);
   if (!usuario || !confere) {
     throw new ErroNaoAutenticado(MENSAGEM_LOGIN);
   }
 
-  // O token leva só o id (campo padrão "sub") e o papel: nada de CPF ou nome,
-  // pois o conteúdo do JWT é legível por quem o possui (só não é alterável).
+  // O token leva só o id (campo padrão "sub") e o papel: o conteúdo do JWT é legível
+  // por quem o possui (só não é alterável), então nada de dados pessoais dentro dele.
   const token = jwt.sign({ papel: usuario.papel }, SEGREDO, {
     algorithm: 'HS256',
     subject: String(usuario.id),
@@ -121,4 +89,4 @@ function verificarToken(token) {
   }
 }
 
-module.exports = { cadastrarCliente, autenticar, verificarToken };
+module.exports = { autenticar, verificarToken };
